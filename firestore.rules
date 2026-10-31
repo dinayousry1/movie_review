@@ -1,0 +1,52 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return signedIn() && request.auth.uid == userId;
+    }
+
+    match /users/{userId} {
+      allow read, write: if isOwner(userId);
+
+      match /watchlist/{movieId} {
+        allow read, write: if isOwner(userId);
+      }
+    }
+
+    match /movies/{movieId} {
+      allow read: if signedIn();
+      // The app seeds the starter catalog on first launch.
+      allow create: if signedIn();
+      // Clients may only change the review aggregates.
+      allow update: if signedIn()
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['reviewsCount', 'userRatingSum']);
+    }
+
+    match /reviews/{reviewId} {
+      function validReview() {
+        let data = request.resource.data;
+        return data.rating is int && data.rating >= 1 && data.rating <= 5
+          && data.content is string && data.content.size() >= 10 && data.content.size() <= 500;
+      }
+
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.userId == request.auth.uid
+        && reviewId == request.resource.data.movieId + '_' + request.auth.uid
+        && validReview();
+      allow update: if signedIn()
+        && resource.data.userId == request.auth.uid
+        && request.resource.data.userId == resource.data.userId
+        && request.resource.data.movieId == resource.data.movieId
+        && validReview();
+      allow delete: if signedIn() && resource.data.userId == request.auth.uid;
+    }
+  }
+}
