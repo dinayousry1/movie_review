@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "312799015793",
+    "project_id": "abcd-adc2c",
+    "storage_bucket": "abcd-adc2c.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:312799015793:android:b6c1f868ae087d8a357cd0",
+        "android_client_info": {
+          "package_name": "com.example.abc"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyB4V0PEl6XOBL_FDMt3YSiEShebZnDP7C4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
