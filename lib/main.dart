@@ -18,7 +18,7 @@ Future<void> main() async {
     return;
   }
 
-  await configureDependencies();
+  await configureDependencies(flavor);
   runApp(MovieReviewApp(flavor: flavor));
 }
 

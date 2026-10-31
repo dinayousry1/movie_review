@@ -53,17 +53,22 @@ import '../../features/watchlist/domain/usecases/add_to_watchlist_usecase.dart';
 import '../../features/watchlist/domain/usecases/remove_from_watchlist_usecase.dart';
 import '../../features/watchlist/domain/usecases/watch_watchlist_usecase.dart';
 import '../../features/watchlist/presentation/cubit/watchlist_cubit.dart';
+import '../config/flavor.dart';
+import '../firebase/flavor_firestore.dart';
 
 /// Service locator used to build cubits and their dependencies.
 final sl = GetIt.instance;
 
-Future<void> configureDependencies() async {
+Future<void> configureDependencies(Flavor flavor) async {
   final preferences = await SharedPreferences.getInstance();
 
   sl
+    ..registerSingleton<Flavor>(flavor)
     ..registerSingleton<SharedPreferences>(preferences)
     ..registerLazySingleton<FirebaseAuth>(() => FirebaseAuth.instance)
-    ..registerLazySingleton<FirebaseFirestore>(() => FirebaseFirestore.instance);
+    ..registerLazySingleton<FlavorFirestore>(
+      () => FlavorFirestore(FirebaseFirestore.instance, flavor),
+    );
 
   _registerOnboarding();
   _registerAuth();

@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../../../../core/constants/firestore_collections.dart';
+import '../../../../core/firebase/flavor_firestore.dart';
 import '../models/review_model.dart';
 
 abstract interface class ReviewRemoteDataSource {
@@ -18,7 +19,7 @@ abstract interface class ReviewRemoteDataSource {
 class FirestoreReviewRemoteDataSource implements ReviewRemoteDataSource {
   FirestoreReviewRemoteDataSource(this._firestore);
 
-  final FirebaseFirestore _firestore;
+  final FlavorFirestore _firestore;
 
   CollectionReference<Map<String, dynamic>> get _reviews =>
       _firestore.collection(FirestoreCollections.reviews);

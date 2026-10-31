@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../../../../core/constants/firestore_collections.dart';
+import '../../../../core/firebase/flavor_firestore.dart';
 import '../models/watchlist_item_model.dart';
 
 abstract interface class WatchlistRemoteDataSource {
@@ -14,7 +15,7 @@ abstract interface class WatchlistRemoteDataSource {
 class FirestoreWatchlistRemoteDataSource implements WatchlistRemoteDataSource {
   FirestoreWatchlistRemoteDataSource(this._firestore);
 
-  final FirebaseFirestore _firestore;
+  final FlavorFirestore _firestore;
 
   CollectionReference<Map<String, dynamic>> _watchlist(String userId) => _firestore
       .collection(FirestoreCollections.users)
