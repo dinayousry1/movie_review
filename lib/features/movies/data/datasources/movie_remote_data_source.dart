@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../../../../core/constants/firestore_collections.dart';
 import '../../../../core/error/exceptions.dart';
+import '../../../../core/firebase/flavor_firestore.dart';
 import '../models/movie_model.dart';
 import '../seed/movie_seed_data.dart';
 
@@ -20,7 +21,7 @@ abstract interface class MovieRemoteDataSource {
 class FirestoreMovieRemoteDataSource implements MovieRemoteDataSource {
   FirestoreMovieRemoteDataSource(this._firestore);
 
-  final FirebaseFirestore _firestore;
+  final FlavorFirestore _firestore;
 
   CollectionReference<Map<String, dynamic>> get _movies =>
       _firestore.collection(FirestoreCollections.movies);

@@ -26,8 +26,12 @@ corner banner. In VS Code, choose the flavor from the Run and Debug menu
 ### Firebase per flavor
 
 All three flavors are registered as separate Android apps in the same Firebase
-project (`abcd-adc2c`). They share Authentication users and Firestore data,
-and each has its own app ID:
+project (`abcd-adc2c`), each with its own app ID:
+
+- **Authentication** is shared: one account can sign in to every flavor.
+- **Firestore data** is separate: each flavor reads and writes only under
+  `environments/{flavor}/` (see [Firestore structure](#firestore-structure)).
+  Signing in to a flavor for the first time creates that flavor's profile.
 
 | Flavor | Android config | Dart options |
 | --- | --- | --- |
@@ -78,17 +82,23 @@ icons for every platform with `dart run flutter_launcher_icons`
    also paste [`firestore.rules`](firestore.rules) into **Firestore → Rules**.
 6. Run `flutter run --flavor prod`.
 
-The first signed-in launch seeds the `movies` collection with a starter
-catalog from `lib/features/movies/data/seed/movie_seed_data.dart`.
+The first signed-in launch of each flavor seeds its `movies` collection with
+a starter catalog from `lib/features/movies/data/seed/movie_seed_data.dart`.
 
 ## Firestore structure
 
+Every path below lives under `environments/{flavor}/` (`dev`, `staging` or
+`prod`); [`FlavorFirestore`](lib/core/firebase/flavor_firestore.dart) adds
+the prefix, and the security rules deny anything outside it.
+
 | Path | Contents |
 | --- | --- |
-| `users/{uid}` | name, email, createdAt |
+| `users/{uid}` | name, email, createdAt, lastLoginAt |
 | `users/{uid}/watchlist/{movieId}` | snapshot of a saved movie |
 | `movies/{movieId}` | movie data, cast, `reviewsCount`, `userRatingSum` |
 | `reviews/{movieId}_{uid}` | one review per user per movie (1–5 stars) |
+
+Each flavor seeds its own movie catalog on its first signed-in launch.
 
 A transaction keeps the review aggregates on each movie in sync whenever a
 review is created, edited or deleted.

@@ -11,42 +11,52 @@ service cloud.firestore {
       return signedIn() && request.auth.uid == userId;
     }
 
-    match /users/{userId} {
-      allow read, write: if isOwner(userId);
+    // Each app flavor keeps its data under environments/{env}. Auth accounts
+    // are shared by all flavors; everything else is separate per flavor.
+    // Anything outside a known environment is denied.
+    match /environments/{env} {
 
-      match /watchlist/{movieId} {
-        allow read, write: if isOwner(userId);
-      }
-    }
-
-    match /movies/{movieId} {
-      allow read: if signedIn();
-      // The app seeds the starter catalog on first launch.
-      allow create: if signedIn();
-      // Clients may only change the review aggregates.
-      allow update: if signedIn()
-        && request.resource.data.diff(resource.data).affectedKeys()
-             .hasOnly(['reviewsCount', 'userRatingSum']);
-    }
-
-    match /reviews/{reviewId} {
-      function validReview() {
-        let data = request.resource.data;
-        return data.rating is int && data.rating >= 1 && data.rating <= 5
-          && data.content is string && data.content.size() >= 10 && data.content.size() <= 500;
+      function knownEnv() {
+        return env in ['dev', 'staging', 'prod'];
       }
 
-      allow read: if signedIn();
-      allow create: if signedIn()
-        && request.resource.data.userId == request.auth.uid
-        && reviewId == request.resource.data.movieId + '_' + request.auth.uid
-        && validReview();
-      allow update: if signedIn()
-        && resource.data.userId == request.auth.uid
-        && request.resource.data.userId == resource.data.userId
-        && request.resource.data.movieId == resource.data.movieId
-        && validReview();
-      allow delete: if signedIn() && resource.data.userId == request.auth.uid;
+      match /users/{userId} {
+        allow read, write: if knownEnv() && isOwner(userId);
+
+        match /watchlist/{movieId} {
+          allow read, write: if knownEnv() && isOwner(userId);
+        }
+      }
+
+      match /movies/{movieId} {
+        allow read: if knownEnv() && signedIn();
+        // The app seeds the starter catalog on first launch of each flavor.
+        allow create: if knownEnv() && signedIn();
+        // Clients may only change the review aggregates.
+        allow update: if knownEnv() && signedIn()
+          && request.resource.data.diff(resource.data).affectedKeys()
+               .hasOnly(['reviewsCount', 'userRatingSum']);
+      }
+
+      match /reviews/{reviewId} {
+        function validReview() {
+          let data = request.resource.data;
+          return data.rating is int && data.rating >= 1 && data.rating <= 5
+            && data.content is string && data.content.size() >= 10 && data.content.size() <= 500;
+        }
+
+        allow read: if knownEnv() && signedIn();
+        allow create: if knownEnv() && signedIn()
+          && request.resource.data.userId == request.auth.uid
+          && reviewId == request.resource.data.movieId + '_' + request.auth.uid
+          && validReview();
+        allow update: if knownEnv() && signedIn()
+          && resource.data.userId == request.auth.uid
+          && request.resource.data.userId == resource.data.userId
+          && request.resource.data.movieId == resource.data.movieId
+          && validReview();
+        allow delete: if knownEnv() && signedIn() && resource.data.userId == request.auth.uid;
+      }
     }
   }
 }

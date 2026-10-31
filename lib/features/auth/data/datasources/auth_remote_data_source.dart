@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 import '../../../../core/constants/firestore_collections.dart';
+import '../../../../core/firebase/flavor_firestore.dart';
 import '../models/app_user_model.dart';
 
 abstract interface class AuthRemoteDataSource {
@@ -22,11 +23,16 @@ abstract interface class AuthRemoteDataSource {
   Future<void> logout();
 }
 
+/// Auth accounts are shared by all flavors, while profiles live in each
+/// flavor's own Firestore data.
 class FirebaseAuthRemoteDataSource implements AuthRemoteDataSource {
   FirebaseAuthRemoteDataSource(this._auth, this._firestore);
 
   final FirebaseAuth _auth;
-  final FirebaseFirestore _firestore;
+  final FlavorFirestore _firestore;
+
+  DocumentReference<Map<String, dynamic>> _profile(String userId) =>
+      _firestore.collection(FirestoreCollections.users).doc(userId);
 
   @override
   Stream<AppUserModel?> watchAuthState() {
@@ -45,7 +51,14 @@ class FirebaseAuthRemoteDataSource implements AuthRemoteDataSource {
   @override
   Future<AppUserModel> login({required String email, required String password}) async {
     final credential = await _auth.signInWithEmailAndPassword(email: email, password: password);
-    return AppUserModel.fromFirebaseUser(credential.user!);
+    final model = AppUserModel.fromFirebaseUser(credential.user!);
+    // The account may have been created in another flavor, so make sure this
+    // flavor has a profile too.
+    await _profile(model.id).set({
+      ...model.toMap(),
+      'lastLoginAt': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
+    return model;
   }
 
   @override
@@ -62,9 +75,10 @@ class FirebaseAuthRemoteDataSource implements AuthRemoteDataSource {
     await user.updateDisplayName(name);
 
     final model = AppUserModel(id: user.uid, name: name, email: email);
-    await _firestore.collection(FirestoreCollections.users).doc(user.uid).set({
+    await _profile(user.uid).set({
       ...model.toMap(),
       'createdAt': FieldValue.serverTimestamp(),
+      'lastLoginAt': FieldValue.serverTimestamp(),
     });
     return model;
   }
