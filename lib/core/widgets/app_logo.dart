@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../constants/app_assets.dart';
 import '../theme/app_colors.dart';
 
+/// The app logo, the same artwork as the launcher icon.
 class AppLogo extends StatelessWidget {
   const AppLogo({super.key, this.size = 96});
 
@@ -12,9 +14,10 @@ class AppLogo extends StatelessWidget {
     return Container(
       width: size,
       height: size,
+      // The clapperboard is a transparent cut-out; the white backing keeps it white.
       decoration: BoxDecoration(
-        gradient: AppColors.primaryGradient,
-        borderRadius: BorderRadius.circular(size * 0.28),
+        color: AppColors.card,
+        shape: BoxShape.circle,
         boxShadow: [
           BoxShadow(
             color: AppColors.primary.withValues(alpha: 0.3),
@@ -23,25 +26,7 @@ class AppLogo extends StatelessWidget {
           ),
         ],
       ),
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          Icon(Icons.movie_creation_rounded, size: size * 0.55, color: AppColors.card),
-          Positioned(
-            right: size * 0.12,
-            bottom: size * 0.12,
-            child: Container(
-              padding: EdgeInsets.all(size * 0.03),
-              decoration: BoxDecoration(
-                color: AppColors.ratingGold,
-                shape: BoxShape.circle,
-                border: Border.all(color: AppColors.card, width: size * 0.02),
-              ),
-              child: Icon(Icons.star_rounded, size: size * 0.18, color: AppColors.card),
-            ),
-          ),
-        ],
-      ),
+      child: Image.asset(AppAssets.logo, fit: BoxFit.contain),
     );
   }
 }

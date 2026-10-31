@@ -1,0 +1,25 @@
+# Regenerate with: dart run flutter_launcher_icons
+flutter_launcher_icons:
+  image_path: "assets/icons/app_icon.png"
+
+  android: true
+  min_sdk_android: 24
+  # The logo's clapperboard is a transparent cut-out, so a white backing keeps it white.
+  adaptive_icon_background: "#FFFFFF"
+  adaptive_icon_foreground: "assets/icons/app_icon_foreground.png"
+
+  ios: true
+  remove_alpha_ios: true
+  background_color_ios: "#FFFFFF"
+
+  web:
+    generate: true
+    background_color: "#FFF8F3"
+    theme_color: "#2878A8"
+
+  windows:
+    generate: true
+    icon_size: 256
+
+  macos:
+    generate: true
