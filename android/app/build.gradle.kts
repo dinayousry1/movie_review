@@ -30,6 +30,32 @@ android {
         versionName = flutter.versionName
     }
 
+    // Needed for the per-flavor app_name below (off by default since AGP 9).
+    buildFeatures {
+        resValues = true
+    }
+
+    // Each flavor reads its Firebase config from src/<flavor>/google-services.json.
+    flavorDimensions += "environment"
+    productFlavors {
+        create("dev") {
+            dimension = "environment"
+            applicationIdSuffix = ".dev"
+            versionNameSuffix = "-dev"
+            resValue("string", "app_name", "Movie Review Dev")
+        }
+        create("staging") {
+            dimension = "environment"
+            applicationIdSuffix = ".staging"
+            versionNameSuffix = "-staging"
+            resValue("string", "app_name", "Movie Review Staging")
+        }
+        create("prod") {
+            dimension = "environment"
+            resValue("string", "app_name", "Movie Review")
+        }
+    }
+
     buildTypes {
         release {
             // TODO: Add your own signing config for the release build.

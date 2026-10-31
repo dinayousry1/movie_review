@@ -9,24 +9,74 @@ Splash · Onboarding · Login & Register · Home (trending + popular) · Explore
 (search, genre filter, sort) · Movie Details (poster, story, ratings, cast) ·
 Reviews · Write a Review · Watchlist · Profile (user info + personal reviews)
 
+## Flavors
+
+| Flavor | Android package | App name | Run |
+| --- | --- | --- | --- |
+| dev | `com.example.abc.dev` | Movie Review Dev | `flutter run --flavor dev` |
+| staging | `com.example.abc.staging` | Movie Review Staging | `flutter run --flavor staging` |
+| prod | `com.example.abc` | Movie Review | `flutter run --flavor prod` |
+
+All flavors share `lib/main.dart`. The flavor is read from `appFlavor` in
+[`lib/core/config/flavor.dart`](lib/core/config/flavor.dart), which picks the
+matching `lib/firebase_options_<flavor>.dart`. Dev and staging builds show a
+corner banner. In VS Code, choose the flavor from the Run and Debug menu
+(`.vscode/launch.json`).
+
+### Firebase per flavor
+
+All three flavors are registered as separate Android apps in the same Firebase
+project (`abcd-adc2c`). They share Authentication users and Firestore data,
+and each has its own app ID:
+
+| Flavor | Android config | Dart options |
+| --- | --- | --- |
+| dev | `android/app/src/dev/google-services.json` | `lib/firebase_options_dev.dart` |
+| staging | `android/app/src/staging/google-services.json` | `lib/firebase_options_staging.dart` |
+| prod | `android/app/src/prod/google-services.json` | `lib/firebase_options_prod.dart` |
+
+A flavor whose `google-services.json` is missing fails to build. To
+regenerate a flavor's Dart options:
+
+```bash
+flutterfire configure --project=abcd-adc2c \
+  --out=lib/firebase_options_dev.dart \
+  --android-package-name=com.example.abc.dev --platforms=android
+```
+
+iOS flavors also need Xcode schemes and iOS apps in Firebase, which aren't
+set up yet; iOS builds fall back to prod.
+
+## App icon
+
+The source artwork is in `assets/icons/`. After changing it, regenerate the
+icons for every platform with `dart run flutter_launcher_icons`
+(configuration: [`flutter_launcher_icons.yaml`](flutter_launcher_icons.yaml)).
+
 ## Firebase setup
 
 1. Create a project in the [Firebase console](https://console.firebase.google.com/).
 2. Enable **Authentication → Sign-in method → Email/Password**.
 3. Create a **Cloud Firestore** database.
-4. Install the CLIs and generate `lib/firebase_options.dart`, which replaces
-   the placeholder that is checked in:
+4. Install the CLIs, then register each flavor as described under
+   [Flavors](#flavors):
 
    ```bash
    npm install -g firebase-tools
    dart pub global activate flutterfire_cli
    firebase login
-   flutterfire configure
    ```
 
-5. Copy [`firestore.rules`](firestore.rules) into **Firestore → Rules** and
-   publish them. You can also deploy them with `firebase deploy --only firestore:rules`.
-6. Run `flutter run`.
+5. Deploy the Firestore rules. They apply to every flavor, since all
+   flavors share the project:
+
+   ```bash
+   firebase deploy --only firestore:rules
+   ```
+
+   (`firebase.json` and `.firebaserc` already point at `abcd-adc2c`.) You can
+   also paste [`firestore.rules`](firestore.rules) into **Firestore → Rules**.
+6. Run `flutter run --flavor prod`.
 
 The first signed-in launch seeds the `movies` collection with a starter
 catalog from `lib/features/movies/data/seed/movie_seed_data.dart`.
