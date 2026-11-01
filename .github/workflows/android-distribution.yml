@@ -1,0 +1,142 @@
+name: Android distribution
+
+# Builds the flavor that matches the pushed branch and sends the APK to
+# Firebase App Distribution:
+#   dev     -> dev flavor     (environment: dev)
+#   staging -> staging flavor (environment: staging)
+#   main    -> prod flavor    (environment: production)
+on:
+  push:
+    branches: [dev, staging, main]
+  workflow_dispatch:
+
+concurrency:
+  group: android-distribution-${{ github.ref_name }}
+  cancel-in-progress: true
+
+env:
+  FLUTTER_VERSION: '3.47.7'
+  JAVA_VERSION: '17'
+
+jobs:
+  resolve:
+    name: Resolve flavor
+    runs-on: ubuntu-latest
+    outputs:
+      flavor: ${{ steps.flavor.outputs.flavor }}
+      environment: ${{ steps.flavor.outputs.environment }}
+      firebase_app_id: ${{ steps.flavor.outputs.firebase_app_id }}
+    steps:
+      - name: Map branch to flavor
+        id: flavor
+        run: |
+          case "$GITHUB_REF_NAME" in
+            dev)
+              flavor=dev
+              environment=dev
+              firebase_app_id=1:312799015793:android:eaeeae7633f67473357cd0
+              ;;
+            staging)
+              flavor=staging
+              environment=staging
+              firebase_app_id=1:312799015793:android:70a708fb840711f8357cd0
+              ;;
+            main)
+              flavor=prod
+              environment=production
+              firebase_app_id=1:312799015793:android:b6c1f868ae087d8a357cd0
+              ;;
+            *)
+              echo "::error::Branch '$GITHUB_REF_NAME' has no flavor. Run this workflow from dev, staging or main."
+              exit 1
+              ;;
+          esac
+          {
+            echo "flavor=$flavor"
+            echo "environment=$environment"
+            echo "firebase_app_id=$firebase_app_id"
+          } >> "$GITHUB_OUTPUT"
+
+  distribute:
+    name: Build and distribute (${{ needs.resolve.outputs.flavor }})
+    needs: resolve
+    runs-on: ubuntu-latest
+    environment: ${{ needs.resolve.outputs.environment }}
+    env:
+      FLAVOR: ${{ needs.resolve.outputs.flavor }}
+      APK_PATH: build/app/outputs/flutter-apk/app-${{ needs.resolve.outputs.flavor }}-release.apk
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+          cache: gradle
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Analyze
+        run: flutter analyze
+
+      - name: Test
+        run: flutter test
+
+      - name: Set up release signing
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          # Every build must use the same key, or testers can't update over a previous install.
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Missing secret $name. See the CI/CD section of README.md."
+              exit 1
+            fi
+          done
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/upload-keystore.jks
+          cat > android/key.properties <<EOF
+          storeFile=upload-keystore.jks
+          storePassword=$ANDROID_KEYSTORE_PASSWORD
+          keyAlias=$ANDROID_KEY_ALIAS
+          keyPassword=$ANDROID_KEY_PASSWORD
+          EOF
+
+      - name: Build APK
+        run: flutter build apk --release --flavor "$FLAVOR" --build-number "${{ github.run_number }}"
+
+      - name: Write release notes
+        run: |
+          {
+            echo "$FLAVOR build #${{ github.run_number }} from $GITHUB_REF_NAME (${GITHUB_SHA::7})"
+            echo
+            git log -1 --pretty=%B
+          } > release-notes.txt
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+
+      - name: Upload to Firebase App Distribution
+        run: |
+          npx --yes firebase-tools@14 appdistribution:distribute "$APK_PATH" \
+            --app "${{ needs.resolve.outputs.firebase_app_id }}" \
+            --groups "${{ vars.FIREBASE_TESTER_GROUPS || 'testers' }}" \
+            --release-notes-file release-notes.txt
+
+      - name: Keep APK as a build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: movie-review-${{ env.FLAVOR }}-${{ github.run_number }}
+          path: ${{ env.APK_PATH }}
+          retention-days: 14
