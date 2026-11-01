@@ -14,61 +14,26 @@ concurrency:
   group: android-distribution-${{ github.ref_name }}
   cancel-in-progress: true
 
-env:
-  FLUTTER_VERSION: '3.47.7'
-  JAVA_VERSION: '17'
+permissions:
+  contents: read
 
 jobs:
-  resolve:
-    name: Resolve flavor
-    runs-on: ubuntu-latest
-    outputs:
-      flavor: ${{ steps.flavor.outputs.flavor }}
-      environment: ${{ steps.flavor.outputs.environment }}
-      firebase_app_id: ${{ steps.flavor.outputs.firebase_app_id }}
-    steps:
-      - name: Map branch to flavor
-        id: flavor
-        run: |
-          case "$GITHUB_REF_NAME" in
-            dev)
-              flavor=dev
-              environment=dev
-              firebase_app_id=1:312799015793:android:eaeeae7633f67473357cd0
-              ;;
-            staging)
-              flavor=staging
-              environment=staging
-              firebase_app_id=1:312799015793:android:70a708fb840711f8357cd0
-              ;;
-            main)
-              flavor=prod
-              environment=production
-              firebase_app_id=1:312799015793:android:b6c1f868ae087d8a357cd0
-              ;;
-            *)
-              echo "::error::Branch '$GITHUB_REF_NAME' has no flavor. Run this workflow from dev, staging or main."
-              exit 1
-              ;;
-          esac
-          {
-            echo "flavor=$flavor"
-            echo "environment=$environment"
-            echo "firebase_app_id=$firebase_app_id"
-          } >> "$GITHUB_OUTPUT"
-
   distribute:
-    name: Build and distribute (${{ needs.resolve.outputs.flavor }})
-    needs: resolve
+    name: Build and distribute (${{ github.ref_name == 'main' && 'prod' || github.ref_name }})
+    # Manual runs from any other branch are skipped.
+    if: contains(fromJSON('["dev", "staging", "main"]'), github.ref_name)
     runs-on: ubuntu-latest
-    environment: ${{ needs.resolve.outputs.environment }}
+    timeout-minutes: 30
+    environment: ${{ github.ref_name == 'main' && 'production' || github.ref_name }}
     env:
-      FLAVOR: ${{ needs.resolve.outputs.flavor }}
-      APK_PATH: build/app/outputs/flutter-apk/app-${{ needs.resolve.outputs.flavor }}-release.apk
+      FLUTTER_VERSION: '3.47.7'
+      JAVA_VERSION: '17'
+      FLAVOR: ${{ github.ref_name == 'main' && 'prod' || github.ref_name }}
+      APK_PATH: build/app/outputs/flutter-apk/app-${{ github.ref_name == 'main' && 'prod' || github.ref_name }}-release.apk
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: ${{ env.JAVA_VERSION }}
@@ -111,8 +76,22 @@ jobs:
           keyPassword=$ANDROID_KEY_PASSWORD
           EOF
 
+      # arm64 only: covers real devices from the last several years and builds
+      # much faster than the default arm + arm64 + x64 APK.
       - name: Build APK
-        run: flutter build apk --release --flavor "$FLAVOR" --build-number "${{ github.run_number }}"
+        run: |
+          flutter build apk --release \
+            --flavor "$FLAVOR" \
+            --target-platform android-arm64 \
+            --build-number "${{ github.run_number }}"
+
+      # Saved before distributing, so the APK is downloadable even if that step fails.
+      - name: Keep APK as a build artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: movie-review-${{ env.FLAVOR }}-${{ github.run_number }}
+          path: ${{ env.APK_PATH }}
+          retention-days: 14
 
       - name: Write release notes
         run: |
@@ -123,20 +102,28 @@ jobs:
           } > release-notes.txt
 
       - name: Authenticate to Google Cloud
-        uses: google-github-actions/auth@v2
+        uses: google-github-actions/auth@v3
         with:
           credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
 
       - name: Upload to Firebase App Distribution
+        env:
+          TESTER_GROUPS: ${{ vars.FIREBASE_TESTER_GROUPS }}
+          TESTERS: ${{ vars.FIREBASE_TESTERS }}
         run: |
-          npx --yes firebase-tools@14 appdistribution:distribute "$APK_PATH" \
-            --app "${{ needs.resolve.outputs.firebase_app_id }}" \
-            --groups "${{ vars.FIREBASE_TESTER_GROUPS || 'testers' }}" \
-            --release-notes-file release-notes.txt
+          case "$FLAVOR" in
+            dev)     app_id=1:312799015793:android:eaeeae7633f67473357cd0 ;;
+            staging) app_id=1:312799015793:android:70a708fb840711f8357cd0 ;;
+            prod)    app_id=1:312799015793:android:b6c1f868ae087d8a357cd0 ;;
+          esac
 
-      - name: Keep APK as a build artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: movie-review-${{ env.FLAVOR }}-${{ github.run_number }}
-          path: ${{ env.APK_PATH }}
-          retention-days: 14
+          # Only name groups/testers that are configured: an unknown group alias
+          # makes the CLI fail after the APK is already uploaded.
+          args=(--app "$app_id" --release-notes-file release-notes.txt)
+          [ -n "$TESTER_GROUPS" ] && args+=(--groups "$TESTER_GROUPS")
+          [ -n "$TESTERS" ] && args+=(--testers "$TESTERS")
+          if [ -z "$TESTER_GROUPS$TESTERS" ]; then
+            echo "::notice::No FIREBASE_TESTER_GROUPS or FIREBASE_TESTERS set; the release is uploaded but not sent to anyone."
+          fi
+
+          npx --yes firebase-tools@15 appdistribution:distribute "$APK_PATH" "${args[@]}"
