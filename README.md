@@ -118,6 +118,59 @@ lib/
 Features: `splash`, `onboarding`, `auth`, `movies` (home, explore, details),
 `reviews`, `watchlist`, `profile`, `main` (bottom navigation shell).
 
+## CI/CD: Firebase App Distribution
+
+[`.github/workflows/android-distribution.yml`](.github/workflows/android-distribution.yml)
+runs on every push to these branches (or manually from the Actions tab):
+
+| Branch | Flavor | GitHub environment |
+| --- | --- | --- |
+| `dev` | dev | `dev` |
+| `staging` | staging | `staging` |
+| `main` | prod | `production` |
+
+It analyzes and tests the code, builds a signed release APK of the flavor,
+uploads it to Firebase App Distribution with the commit message as release
+notes, and keeps the APK as a workflow artifact for 14 days. The GitHub run
+number becomes the Android build number.
+
+### One-time setup
+
+1. **Upload keystore.** Create it once and keep it safe; every build must be
+   signed with the same key so testers can update.
+
+   ```powershell
+   keytool -genkeypair -v -keystore upload-keystore.jks -storetype JKS `
+     -keyalg RSA -keysize 2048 -validity 10000 -alias upload
+   [Convert]::ToBase64String([IO.File]::ReadAllBytes("upload-keystore.jks")) | Set-Clipboard
+   ```
+
+2. **Service account.** In Google Cloud Console → IAM → Service accounts
+   (project `abcd-adc2c`), create one with the **Firebase App Distribution
+   Admin** role and download a JSON key.
+
+3. **GitHub secrets** (Settings → Secrets and variables → Actions):
+
+   | Secret | Value |
+   | --- | --- |
+   | `ANDROID_KEYSTORE_BASE64` | base64 of `upload-keystore.jks` (step 1) |
+   | `ANDROID_KEYSTORE_PASSWORD` | keystore password |
+   | `ANDROID_KEY_ALIAS` | key alias, e.g. `upload` |
+   | `ANDROID_KEY_PASSWORD` | key password |
+   | `FIREBASE_SERVICE_ACCOUNT_JSON` | full contents of the service account JSON |
+
+4. **Tester groups.** In Firebase → App Distribution, create tester groups.
+   The workflow sends to the group aliases in the `FIREBASE_TESTER_GROUPS`
+   variable (comma-separated), or to `testers` if it isn't set. Set it per
+   GitHub environment to send each flavor to different testers.
+
+5. **Optional:** in Settings → Environments → `production`, add required
+   reviewers so prod builds wait for approval before distributing.
+
+Locally, release builds read `android/key.properties` if it exists and
+otherwise fall back to the debug key. Both `key.properties` and keystores are
+git-ignored.
+
 ## Tests
 
 ```bash
