@@ -1,0 +1,129 @@
+name: Android distribution
+
+# Builds the flavor that matches the pushed branch and sends the APK to
+# Firebase App Distribution:
+#   dev     -> dev flavor     (environment: dev)
+#   staging -> staging flavor (environment: staging)
+#   main    -> prod flavor    (environment: production)
+on:
+  push:
+    branches: [dev, staging, main]
+  workflow_dispatch:
+
+concurrency:
+  group: android-distribution-${{ github.ref_name }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  distribute:
+    name: Build and distribute (${{ github.ref_name == 'main' && 'prod' || github.ref_name }})
+    # Manual runs from any other branch are skipped.
+    if: contains(fromJSON('["dev", "staging", "main"]'), github.ref_name)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: ${{ github.ref_name == 'main' && 'production' || github.ref_name }}
+    env:
+      FLUTTER_VERSION: '3.47.7'
+      JAVA_VERSION: '17'
+      FLAVOR: ${{ github.ref_name == 'main' && 'prod' || github.ref_name }}
+      APK_PATH: build/app/outputs/flutter-apk/app-${{ github.ref_name == 'main' && 'prod' || github.ref_name }}-release.apk
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+          cache: gradle
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Analyze
+        run: flutter analyze
+
+      - name: Test
+        run: flutter test
+
+      - name: Set up release signing
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          # Every build must use the same key, or testers can't update over a previous install.
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Missing secret $name. See the CI/CD section of README.md."
+              exit 1
+            fi
+          done
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/upload-keystore.jks
+          cat > android/key.properties <<EOF
+          storeFile=upload-keystore.jks
+          storePassword=$ANDROID_KEYSTORE_PASSWORD
+          keyAlias=$ANDROID_KEY_ALIAS
+          keyPassword=$ANDROID_KEY_PASSWORD
+          EOF
+
+      # arm64 only: covers real devices from the last several years and builds
+      # much faster than the default arm + arm64 + x64 APK.
+      - name: Build APK
+        run: |
+          flutter build apk --release \
+            --flavor "$FLAVOR" \
+            --target-platform android-arm64 \
+            --build-number "${{ github.run_number }}"
+
+      # Saved before distributing, so the APK is downloadable even if that step fails.
+      - name: Keep APK as a build artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: movie-review-${{ env.FLAVOR }}-${{ github.run_number }}
+          path: ${{ env.APK_PATH }}
+          retention-days: 14
+
+      - name: Write release notes
+        run: |
+          {
+            echo "$FLAVOR build #${{ github.run_number }} from $GITHUB_REF_NAME (${GITHUB_SHA::7})"
+            echo
+            git log -1 --pretty=%B
+          } > release-notes.txt
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v3
+        with:
+          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+
+      - name: Upload to Firebase App Distribution
+        env:
+          TESTER_GROUPS: ${{ vars.FIREBASE_TESTER_GROUPS }}
+          TESTERS: ${{ vars.FIREBASE_TESTERS }}
+        run: |
+          case "$FLAVOR" in
+            dev)     app_id=1:312799015793:android:eaeeae7633f67473357cd0 ;;
+            staging) app_id=1:312799015793:android:70a708fb840711f8357cd0 ;;
+            prod)    app_id=1:312799015793:android:b6c1f868ae087d8a357cd0 ;;
+          esac
+
+          # Only name groups/testers that are configured: an unknown group alias
+          # makes the CLI fail after the APK is already uploaded.
+          args=(--app "$app_id" --release-notes-file release-notes.txt)
+          [ -n "$TESTER_GROUPS" ] && args+=(--groups "$TESTER_GROUPS")
+          [ -n "$TESTERS" ] && args+=(--testers "$TESTERS")
+          if [ -z "$TESTER_GROUPS$TESTERS" ]; then
+            echo "::notice::No FIREBASE_TESTER_GROUPS or FIREBASE_TESTERS set; the release is uploaded but not sent to anyone."
+          fi
+
+          npx --yes firebase-tools@15 appdistribution:distribute "$APK_PATH" "${args[@]}"
