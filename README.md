@@ -41,11 +41,7 @@
 
 ## Demo
 
-<video
-  src="https://github.com/user-attachments/assets/9b9df682-2649-45ed-88ce-4ff563137263"
-  controls
-  width="800">
-</video>
+[Click here to watch demo](https://github.com/user-attachments/assets/9b9df682-2649-45ed-88ce-4ff563137263)
 
 ## Built With
 
