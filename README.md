@@ -41,11 +41,7 @@
 
 ## Demo
 
-> Add a recorded demo at `assets/demo.mp4` to show the app in action. The README can embed it with:
->
-> ```html
-> <video src="assets/demo.mp4" controls width="800"></video>
-> ```
+<video src="https://github.com/user-attachments/assets/9b9df682-2649-45ed-88ce-4ff563137263" controls width="800"></video>
 
 ## Built With
 
