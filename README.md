@@ -56,6 +56,7 @@
 - flutter_bloc
 - get_it
 - cached_network_image
+- Firebase App Distribution
 
 ## Run Locally
 
