@@ -41,7 +41,9 @@
 
 ## Demo
 
-<video src="https://github.com/user-attachments/assets/9b9df682-2649-45ed-88ce-4ff563137263" controls width="800"></video>
+<video src="assets/demo.mp4" controls width="800">
+  Your browser does not support video playback.
+</video>
 
 ## Built With
 
